@@ -7,6 +7,7 @@ public class GroupResponse
     public string? CoverImageKey { get; set; }
     public bool CurrencyLocked { get; set; }
     public bool CanChangeCurrency { get; set; }
+    public bool CanDelete { get; set; }
     public string Currency { get; set; } = "";
     public Guid Id { get; set; }
     public string Name { get; set; } = string.Empty;

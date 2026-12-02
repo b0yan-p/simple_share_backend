@@ -175,7 +175,27 @@ public sealed class GroupTests(ApiFixture fixture)
 
         var mine = await client.GetMyGroupsAsync(ct);
         mine.Data.ShouldNotContain(g => g.Id == doomed.Id);
-        mine.Data.ShouldContain(g => g.Id == kept.Id);
+        mine.Data.ShouldContain(g => g.Id == kept.Id && g.CanDelete);
+    }
+
+    [Fact] // GRP-07
+    public async Task DeleteGroup_StrangerIsForbidden_AndGroupRemains()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (owner, _) = await fixture.CreateAuthenticatedClientAsync(ct);
+        var group = await owner.CreateGroupAsync("Private", ct);
+        var (stranger, _) = await fixture.CreateAuthenticatedClientAsync(ct);
+
+        var response = await stranger.DeleteAsync($"/api/Group/{group.Id}", ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var saved = await owner.GetFromJsonAsync<GroupResponse>($"/api/Group/{group.Id}", ct);
+        saved.ShouldNotBeNull();
+        saved.CanDelete.ShouldBeTrue();
+        (await owner.GetMyGroupsAsync(ct)).Data.ShouldContain(g => g.Id == group.Id);
+        var recent = await owner.GetFromJsonAsync<List<GroupResponse>>("/api/Group/recent", ct);
+        recent.ShouldNotBeNull();
+        recent.ShouldContain(g => g.Id == group.Id && g.CanDelete);
     }
 
     [Fact] // GRP-07

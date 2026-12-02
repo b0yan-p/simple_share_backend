@@ -86,6 +86,7 @@ public class GroupService(
 
         var result = response.ToResponse();
         result.CanChangeCurrency = true;
+        result.CanDelete = true;
         return result;
     }
 
@@ -125,11 +126,22 @@ public class GroupService(
         return await GetGroupAsync(group.Id, userId);
     }
 
-    public async Task<GroupResponse> DeleteGroupAsync(Guid id)
+    public async Task<GroupResponse> DeleteGroupAsync(Guid id, Guid userId)
     {
-        var group = await repo.DeleteAsync<Group, Guid>(id);
-        await repo.SaveChangesAsync();
-
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var group = await db.Groups.FromSqlInterpolated($"SELECT * FROM \"Groups\" WHERE \"Id\" = {id} FOR UPDATE")
+            .SingleOrDefaultAsync() ?? throw new NotFoundAppException("group_not_found", "Group not found.");
+        var canDelete = await db.GroupMembers.AnyAsync(gm => gm.GroupId == id
+            && gm.Member.UserId == userId && gm.Member.DeletedAt == null
+            && gm.GroupRole == GroupRole.Owner && gm.GroupMemberStatus == GroupMemberStatus.Active
+            && gm.LeftAt == null);
+        if (!canDelete)
+            throw new ForbiddenAppException("group_delete_owner_required", "Only the current group owner may delete the group.");
+        if (group.DeletedAt != null)
+            throw new ConflictAppException("entity_deleted", "Entity already deleted!");
+        group.DeletedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return group.ToResponse();
     }
 
@@ -159,6 +171,7 @@ public class GroupService(
 
         response.CurrencyLocked = await db.Expenses.AnyAsync(x => x.GroupId == id);
         response.CanChangeCurrency = !response.CurrencyLocked && userId != null && await db.GroupMembers.AnyAsync(x => x.GroupId == id && x.Member.UserId == userId && x.LeftAt == null && x.GroupMemberStatus != GroupMemberStatus.Deleted && x.GroupRole == GroupRole.Owner);
+        response.CanDelete = group.DeletedAt == null && userId != null && await db.GroupMembers.AnyAsync(x => x.GroupId == id && x.Member.UserId == userId && x.Member.DeletedAt == null && x.LeftAt == null && x.GroupMemberStatus == GroupMemberStatus.Active && x.GroupRole == GroupRole.Owner);
         return response;
     }
 
@@ -207,7 +220,7 @@ public class GroupService(
                 g.CoverImageKey,
                 g.Currency,
                 CurrencyLocked = g.Expenses.Any(),
-                IsOwner = g.GroupMembers.Any(gm => gm.MemberId == myMemberId && gm.GroupRole == GroupRole.Owner),
+                IsOwner = g.GroupMembers.Any(gm => gm.MemberId == myMemberId && gm.GroupRole == GroupRole.Owner && gm.GroupMemberStatus == GroupMemberStatus.Active && gm.LeftAt == null),
                 g.SimplifyDebts,
                 g.CreatedAt,
                 g.DeletedAt,
@@ -233,6 +246,7 @@ public class GroupService(
                     Currency = g.Currency,
                     CurrencyLocked = g.CurrencyLocked,
                     CanChangeCurrency = !g.CurrencyLocked && g.IsOwner,
+                    CanDelete = g.IsOwner,
                     SimplifyDebts = g.SimplifyDebts,
                     CreatedAt = g.CreatedAt,
                     DeletedAt = g.DeletedAt,
@@ -275,7 +289,7 @@ public class GroupService(
                 g.CoverImageKey,
                 g.Currency,
                 CurrencyLocked = g.Expenses.Any(),
-                IsOwner = g.GroupMembers.Any(gm => gm.MemberId == myMemberId && gm.GroupRole == GroupRole.Owner),
+                IsOwner = g.GroupMembers.Any(gm => gm.MemberId == myMemberId && gm.GroupRole == GroupRole.Owner && gm.GroupMemberStatus == GroupMemberStatus.Active && gm.LeftAt == null),
                 g.SimplifyDebts,
                 g.CreatedAt,
                 g.ModifiedAt,
@@ -309,6 +323,7 @@ public class GroupService(
                     Currency = g.Currency,
                     CurrencyLocked = g.CurrencyLocked,
                     CanChangeCurrency = !g.CurrencyLocked && g.IsOwner,
+                    CanDelete = g.IsOwner,
                     SimplifyDebts = g.SimplifyDebts,
                     CreatedAt = g.CreatedAt,
                     DeletedAt = g.DeletedAt,

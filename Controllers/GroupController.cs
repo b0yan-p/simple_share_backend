@@ -69,7 +69,7 @@ public class GroupController(IGroupService service) : ControllerBase
     [HttpDelete("{groupId}")]
     public async Task<IActionResult> DeleteGroupAsync([FromRoute] Guid groupId)
     {
-        var response = await service.DeleteGroupAsync(groupId);
+        var response = await service.DeleteGroupAsync(groupId, User.GetUserId());
         return Ok(response);
     }
 

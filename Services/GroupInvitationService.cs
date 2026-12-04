@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
+using simpleShare_backend.Common.Endpoints;
 using simpleShare_backend.Common.Exceptions;
 using simpleShare_backend.Common.Extensions;
 using simpleShare_backend.Contracts.Invitation;
@@ -20,7 +22,8 @@ public class GroupInvitationService(
     IMemberService memberService,
     IUserService userService,
     IUserConnectionService userConnectionService,
-    IActivityWriter activityWriter
+    IActivityWriter activityWriter,
+    IOptions<AppLinkOptions> appLinks
 ) : IGroupInvitationService
 {
     /// <summary>
@@ -45,7 +48,9 @@ public class GroupInvitationService(
                 "This group has no active invite link"
             );
 
-        return invitation.ToResponse();
+        var response = invitation.ToResponse();
+        response.Url = $"{appLinks.Value.PublicBaseUrl.TrimEnd('/')}/join/{invitation.Token}";
+        return response;
     }
 
     public async Task<InvitePreviewResponse> GetPreviewAsync(string token)

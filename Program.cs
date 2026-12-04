@@ -241,9 +241,6 @@ app.UseAuthorization();
 
 app.MapHealthChecks("/health").AllowAnonymous();
 
-app.MapAppLinkEndpoints();
-app.MapEmailVerificationEndpoints();
-
 app.MapControllers();
 
 app.Run();

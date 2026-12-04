@@ -40,9 +40,6 @@ empty cells are the backlog.
 | Method | Route | Auth | Cases |
 |---|---|---|---|
 | GET | `/health` | anonymous | `HLTH-01` |
-| GET | `/.well-known/assetlinks.json` | anonymous | `LNK-01` |
-| GET | `/.well-known/apple-app-site-association` | anonymous | `LNK-02` |
-| GET | `/join/{token}` | anonymous | `LNK-03..05` |
 | POST | `/api/Auth/register` | anonymous | `AUTH-01..04` |
 | POST | `/api/Auth/login` | anonymous | `AUTH-05..07`, `AUTH-18` |
 | POST | `/api/Auth/google` | anonymous | `AUTH-12..20` |
@@ -152,11 +149,6 @@ them. **Implemented** - 40 tests, all passing (2026-08-24).
 | `INV-06` | `POST {token}/join` by someone already in the group | `200` with `AlreadyMember = true`, no duplicate row, `UseCount` unchanged | pass |
 | `INV-07` | `POST {token}/join` after that member was removed | rejoins on the **same** `MemberId`, so expense history stays attached | pass |
 | `INV-08` | `GET group/{groupId}` for another tenant's group | `403`/`404`, and the token never appears in the body | pass |
-| `LNK-01` | `GET /.well-known/assetlinks.json` anonymously | `200`, `application/json`, carries the package name and fingerprints - Google's fetcher rejects any other content type | pass |
-| `LNK-02` | `GET /.well-known/apple-app-site-association` anonymously | `200`, `application/json`, `applinks` scoped to `/join/*` | pass |
-| `LNK-03` | `GET /join/{token}` with a valid token, no auth | `200`, `text/html`, shows the group name and member count | pass |
-| `LNK-04` | `GET /join/{token}` with an unknown token | `200` HTML explaining the invite is dead, **not** a `404` | pass |
-| `LNK-05` | `GET /join/{token}` where the group name contains markup | name is HTML-encoded - the only page putting user input into markup | pass |
 | `EXP-01` | Create expense - single payer, explicit splits, happy path | `200`, `PaidBy` and `SplittedBy` match the request | pass |
 | `EXP-02` | Create expense with empty `Payments` | `400`, `code = payments_required` | pass |
 | `EXP-03` | Payment amount `<= 0` | `400`, `code = payment_amount_invalid` | pass |
@@ -189,7 +181,7 @@ them. **Implemented** - 40 tests, all passing (2026-08-24).
 | `SET-04` | Settle up to a member outside the group | `403`, `code = member_not_in_group` | pass |
 | `SET-05` | Settle-up appears in `GET /api/Expense/{groupId}` with `IsSettleUp = true` | flag set | pass |
 
-Lives in `GroupTests.cs`, `GroupMemberTests.cs`, `GroupInvitationTests.cs`, `AppLinkTests.cs`,
+Lives in `GroupTests.cs`, `GroupMemberTests.cs`, `GroupInvitationTests.cs`,
 `ExpenseTests.cs` (`EXP-*` and `SET-*`) and `BalanceTests.cs`.
 
 Two notes on how these are set up, because both cost time to work out:

@@ -423,8 +423,7 @@ konfiguraciji kao prazan/pripremljen ključ dok se ne pojavi konkretna potreba.
 
 - Plugin za native Google Sign-In (Capacitor), konfigurisan sa
   `serverClientId = <GOOGLE_CLIENT_ID>` kako bi `idToken` imao očekivani `aud`.
-- Android: SHA-1/SHA-256 otisak potpisa upisan u Google Cloud Console za `app.shareorb.simpleshare`
-  (otisak već stoji u `appsettings.json` → `AppLinks.AndroidSha256Fingerprints`).
+- Android: SHA-1/SHA-256 otisak potpisa upisan u Google Cloud Console za `app.shareorb`.
 - `AuthService.googleLogin(idToken)` — novi `POST` na `${baseAPIUrl}/auth/google`, koji gađa
   **isti** `LoginUser` model i isti `tokenStorage` tok kao `login()` i `register()`.
   Bez novog modela odgovora.

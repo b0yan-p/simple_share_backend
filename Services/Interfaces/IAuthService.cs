@@ -28,4 +28,6 @@ public interface IAuthService
     /// Google has already verified the address, so these accounts skip confirmation.
     /// </summary>
     Task<LoginUserResponse> GoogleLoginAsync(string idToken, CancellationToken ct = default);
+    string CreateAppleNonce();
+    Task<LoginUserResponse> AppleLoginAsync(AppleLoginRequest input, CancellationToken ct = default);
 }

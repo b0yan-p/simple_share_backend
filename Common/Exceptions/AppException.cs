@@ -25,3 +25,4 @@ public sealed class ValidationAppException(
 }
 public sealed class ExchangeRateUnavailableException() : AppException("exchange_rate_provider_unavailable", "Exchange rates are temporarily unavailable. Please retry.");
 public sealed class ExchangeRateInvalidResponseException() : AppException("exchange_rate_response_invalid", "The exchange-rate provider returned invalid data. Please retry.");
+public sealed class AppleProviderUnavailableException() : AppException("apple_provider_unavailable", "Apple sign-in is temporarily unavailable. Please retry.");

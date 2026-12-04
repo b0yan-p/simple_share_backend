@@ -78,5 +78,12 @@ namespace simpleShare_backend.Controllers
         [HttpPost("google")]
         public async Task<ActionResult<LoginUserResponse>> GoogleLoginAsync([FromBody] GoogleLoginRequest input, CancellationToken ct) =>
             Ok(await _authService.GoogleLoginAsync(input.IdToken, ct));
+
+        [HttpPost("apple/nonce")]
+        public IActionResult AppleNonce() => Ok(new { nonce = _authService.CreateAppleNonce() });
+
+        [HttpPost("apple")]
+        public async Task<ActionResult<LoginUserResponse>> AppleLoginAsync([FromBody] AppleLoginRequest input, CancellationToken ct) =>
+            Ok(await _authService.AppleLoginAsync(input, ct));
     }
 }

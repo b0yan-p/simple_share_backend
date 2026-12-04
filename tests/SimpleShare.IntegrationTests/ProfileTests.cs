@@ -15,6 +15,36 @@ public sealed class ProfileTests(ApiFixture fixture)
 {
     private const string Route = "/api/profile/me";
 
+    [Theory]
+    [InlineData("success", HttpStatusCode.NoContent)]
+    [InlineData("fail-revoke", HttpStatusCode.OK)]
+    public async Task DeletingAppleAccountReportsRevocationOutcome(string code, HttpStatusCode expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = fixture.CreateClient();
+        var challenge = await client.PostAsync("/api/Auth/apple/nonce", null, ct);
+        var nonce = (await challenge.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(ct))
+            .GetProperty("nonce").GetString()!;
+        var email = ApiExtensions.UniqueEmail();
+        var login = await client.PostAsJsonAsync("/api/Auth/apple", new AppleLoginRequest
+        {
+            IdToken = FakeAppleAuthService.Token(email, Guid.NewGuid().ToString("N"), nonce),
+            AuthorizationCode = code,
+            Nonce = nonce
+        }, ct);
+        var session = await login.ReadOkAsync<LoginUserResponse>(ct);
+        client.UseBearer(session.Token);
+
+        var deleted = await client.DeleteAsync(Route, ct);
+        deleted.StatusCode.ShouldBe(expected);
+        if (expected == HttpStatusCode.OK)
+            (await deleted.Content.ReadAsStringAsync(ct)).ShouldContain("appleRevocationConfirmed");
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        (await db.Users.AnyAsync(u => u.Id == session.Id, ct)).ShouldBeFalse();
+        (await db.UserTokens.AnyAsync(t => t.UserId == session.Id, ct)).ShouldBeFalse();
+    }
+
     [Fact]
     public async Task SavedProfileIsScopedToCallerAndReturnedOnNextLogin()
     {

@@ -18,8 +18,12 @@ public class ProfileController(ApplicationDbContext db, UserManager<User> users)
     [HttpDelete]
     public async Task<IActionResult> DeleteAsync([FromServices] simpleShare_backend.Services.AccountDeletionService accounts, CancellationToken ct)
     {
-        await accounts.DeleteAsync(User.GetUserId(), ct);
-        return NoContent();
+        var revoked = await accounts.DeleteAsync(User.GetUserId(), ct);
+        return revoked ? NoContent() : Ok(new
+        {
+            appleRevocationConfirmed = false,
+            message = "Account deleted. Apple sign-in revocation could not be confirmed. Revoke access in Apple Account settings."
+        });
     }
 
     [HttpGet]

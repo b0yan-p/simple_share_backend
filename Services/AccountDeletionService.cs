@@ -7,15 +7,36 @@ using simpleShare_backend.Models.Identity;
 
 namespace simpleShare_backend.Services;
 
-public class AccountDeletionService(ApplicationDbContext db, UserManager<User> users)
+public class AccountDeletionService(ApplicationDbContext db, UserManager<User> users,
+    AppleTokenStore appleTokens, IAppleAuthService appleAuth, ILogger<AccountDeletionService> logger)
 {
-    public async Task DeleteAsync(Guid userId, CancellationToken ct)
+    // False means the account was deleted, but Apple revocation could not be confirmed.
+    public async Task<bool> DeleteAsync(Guid userId, CancellationToken ct)
     {
+        var revocationConfirmed = true;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var user = await db.Users.FromSqlInterpolated(
             $"SELECT * FROM \"Users\" WHERE \"Id\" = {userId} FOR UPDATE")
             .SingleOrDefaultAsync(ct);
-        if (user is null) return;
+        if (user is null) return true;
+
+        if (await db.UserLogins.AnyAsync(l => l.UserId == userId && l.LoginProvider == "Apple", ct))
+        {
+            try
+            {
+                var tokens = await appleTokens.ReadAllAsync(userId, ct);
+                revocationConfirmed = tokens.Count > 0;
+                foreach (var token in tokens)
+                    revocationConfirmed = await appleAuth.RevokeAsync(token, ct) && revocationConfirmed;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Apple revocation could not be confirmed for user {UserId}", userId);
+                revocationConfirmed = false;
+            }
+            if (!revocationConfirmed)
+                logger.LogWarning("Apple revocation could not be confirmed for user {UserId}", userId);
+        }
 
         var member = await db.Members.SingleOrDefaultAsync(m => m.UserId == userId, ct);
         if (member is not null)
@@ -54,5 +75,6 @@ public class AccountDeletionService(ApplicationDbContext db, UserManager<User> u
         await db.SaveChangesAsync(ct);
         (await users.DeleteAsync(user)).EnsureSucceeded("Delete account");
         await transaction.CommitAsync(ct);
+        return revocationConfirmed;
     }
 }

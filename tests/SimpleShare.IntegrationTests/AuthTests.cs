@@ -3,8 +3,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using simpleShare_backend.Contracts.Auth;
+using simpleShare_backend.Data;
 
 namespace SimpleShare.IntegrationTests;
 
@@ -14,6 +17,78 @@ public sealed class AuthTests(ApiFixture fixture)
     // Both login failure paths must answer with this same message. Anything that
     // distinguishes "no such account" from "wrong password" is user enumeration.
     private const string LoginFailureMessage = "Invalid email or password";
+
+    private static async Task<string> AppleNonceAsync(HttpClient client, CancellationToken ct)
+    {
+        var response = await client.PostAsync("/api/Auth/apple/nonce", null, ct);
+        response.EnsureSuccessStatusCode();
+        using var body = await System.Text.Json.JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        return body.RootElement.GetProperty("nonce").GetString()!;
+    }
+
+    [Fact]
+    public async Task AppleLoginCreatesAccountAndConsumesNonceAndStoresEncryptedToken()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = fixture.CreateClient();
+        var nonce = await AppleNonceAsync(client, ct);
+        var email = ApiExtensions.UniqueEmail();
+        var subject = Guid.NewGuid().ToString("N");
+        var input = new AppleLoginRequest
+        {
+            IdToken = FakeAppleAuthService.Token(email, subject, nonce),
+            AuthorizationCode = "code-1", Nonce = nonce, FirstName = "Ada", LastName = "Lovelace"
+        };
+        var first = await (await client.PostAsJsonAsync("/api/Auth/apple", input, ct)).ReadOkAsync<LoginUserResponse>(ct);
+        first.Email.ShouldBe(email);
+        first.DisplayName.ShouldBe("Ada Lovelace");
+        first.HasPassword.ShouldBeFalse();
+        first.Token.ShouldNotBeNullOrWhiteSpace();
+        await (await client.PostAsJsonAsync("/api/Auth/apple", input, ct))
+            .ShouldBeProblemAsync(HttpStatusCode.BadRequest, "apple_nonce_invalid", ct);
+        var nextNonce = await AppleNonceAsync(client, ct);
+        var again = await (await client.PostAsJsonAsync("/api/Auth/apple", new AppleLoginRequest
+        {
+            IdToken = FakeAppleAuthService.Token(email, subject, nextNonce),
+            AuthorizationCode = "code-2", Nonce = nextNonce
+        }, ct)).ReadOkAsync<LoginUserResponse>(ct);
+        again.Id.ShouldBe(first.Id);
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var stored = await db.UserTokens.Where(t => t.UserId == first.Id && t.LoginProvider == "Apple")
+            .ToListAsync(ct);
+        stored.Count.ShouldBe(2);
+        stored.All(t => t.Value != null && !t.Value.Contains("refresh:code-")).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task AppleLoginLinksOnlyVerifiedExistingEmailAndPreservesProfile()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var user = await fixture.CreateUserAsync(ct, firstName: "Local", lastName: "Name", withPassword: true);
+        var client = fixture.CreateClient();
+        var subject = Guid.NewGuid().ToString("N");
+        var nonce = await AppleNonceAsync(client, ct);
+        var input = new AppleLoginRequest
+        {
+            IdToken = FakeAppleAuthService.Token(user.Email!, subject, nonce),
+            AuthorizationCode = "code-2", Nonce = nonce
+        };
+        var linked = await (await client.PostAsJsonAsync("/api/Auth/apple", input, ct)).ReadOkAsync<LoginUserResponse>(ct);
+        linked.Id.ShouldBe(user.Id);
+        linked.DisplayName.ShouldBe("Local Name");
+        linked.HasPassword.ShouldBeTrue();
+
+        var unconfirmed = await fixture.CreateUserAsync(ct, confirmed: false);
+        nonce = await AppleNonceAsync(client, ct);
+        input = new AppleLoginRequest
+        {
+            IdToken = FakeAppleAuthService.Token(unconfirmed.Email!, Guid.NewGuid().ToString("N"), nonce),
+            AuthorizationCode = "code-3", Nonce = nonce
+        };
+        await (await client.PostAsJsonAsync("/api/Auth/apple", input, ct))
+            .ShouldBeProblemAsync(HttpStatusCode.Conflict, "apple_link_requires_verified_email", ct);
+    }
 
     // ------------------------------------------------------------------- login
 

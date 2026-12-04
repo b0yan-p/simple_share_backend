@@ -12,6 +12,9 @@ public class AuthService(
     IMemberService memberService,
     IAuthSessionService authSessionService,
     IGoogleAuthService googleAuthService,
+    IAppleAuthService appleAuthService,
+    AppleNonceService appleNonces,
+    AppleTokenStore appleTokens,
     IExternalAccountService externalAccountService,
     IEmailVerificationService emailVerificationService,
     ILogger<AuthService> logger
@@ -45,13 +48,16 @@ public class AuthService(
             Email = input.Email,
             UserName = input.Email,
             // Identity's default, spelled out because the whole flow hangs off it.
-            EmailConfirmed = false
+            EmailConfirmed = false,
         };
 
         var createUser = await userManager.CreateAsync(user, input.Password);
         if (!createUser.Succeeded)
             throw new ValidationAppException(
-                "registration_failed", "Could not create account", createUser.ToErrorDictionary());
+                "registration_failed",
+                "Could not create account",
+                createUser.ToErrorDictionary()
+            );
 
         (await userManager.AddToRoleAsync(user, AppRoles.User)).EnsureSucceeded("AddToRole");
         await memberService.EnsureMemberForUserAsync(user);
@@ -63,22 +69,37 @@ public class AuthService(
 
     public async Task ChangePasswordAsync(Guid userId, ChangePasswordRequest input)
     {
-        var user = await userManager.FindByIdAsync(userId.ToString())
+        var user =
+            await userManager.FindByIdAsync(userId.ToString())
             ?? throw new UnauthorizedAppException("invalid_session", "Please sign in again.");
 
         if (!await userManager.HasPasswordAsync(user))
         {
-            throw new ValidationAppException("no_local_password", "This account has no local password.");
+            throw new ValidationAppException(
+                "no_local_password",
+                "This account has no local password."
+            );
         }
 
-        var result = await userManager.ChangePasswordAsync(user, input.CurrentPassword, input.NewPassword);
+        var result = await userManager.ChangePasswordAsync(
+            user,
+            input.CurrentPassword,
+            input.NewPassword
+        );
         if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.PasswordMismatch)))
         {
-            throw new ValidationAppException("incorrect_current_password", "Current password is incorrect.");
+            throw new ValidationAppException(
+                "incorrect_current_password",
+                "Current password is incorrect."
+            );
         }
         if (result.Errors.Any(e => e.Code.StartsWith("Password", StringComparison.Ordinal)))
         {
-            throw new ValidationAppException("invalid_new_password", "Choose a stronger password.", result.ToErrorDictionary());
+            throw new ValidationAppException(
+                "invalid_new_password",
+                "Choose a stronger password.",
+                result.ToErrorDictionary()
+            );
         }
 
         result.EnsureSucceeded("Change password");
@@ -97,15 +118,42 @@ public class AuthService(
         if (!user.EmailConfirmed)
             throw new ForbiddenAppException(
                 "email_not_confirmed",
-                "Confirm your email address before signing in. Check your inbox for the link.");
+                "Confirm your email address before signing in. Check your inbox for the link."
+            );
 
         return await authSessionService.CreateSessionAsync(user);
     }
 
-    public async Task<LoginUserResponse> GoogleLoginAsync(string idToken, CancellationToken ct = default)
+    public async Task<LoginUserResponse> GoogleLoginAsync(
+        string idToken,
+        CancellationToken ct = default
+    )
     {
         var identity = await googleAuthService.ValidateIdTokenAsync(idToken, ct);
         var user = await externalAccountService.FindOrCreateUserAsync(identity);
+
+        return await authSessionService.CreateSessionAsync(user);
+    }
+
+    public string CreateAppleNonce() => appleNonces.Issue();
+
+    public async Task<LoginUserResponse> AppleLoginAsync(
+        AppleLoginRequest input,
+        CancellationToken ct = default
+    )
+    {
+        if (!appleNonces.Consume(input.Nonce))
+        {
+            throw new ValidationAppException(
+                "apple_nonce_invalid",
+                "Invalid or expired Apple sign-in challenge"
+            );
+        }
+
+        var (identity, refreshToken) = await appleAuthService.AuthenticateAsync(input, ct);
+        var user = await externalAccountService.FindOrCreateUserAsync(identity);
+
+        await appleTokens.SaveAsync(user, refreshToken);
 
         return await authSessionService.CreateSessionAsync(user);
     }
@@ -127,10 +175,10 @@ public class AuthService(
 
             throw new ValidationAppException(
                 "verification_email_failed",
-                "Your account was created but the confirmation email could not be sent. Try again in a moment.");
+                "Your account was created but the confirmation email could not be sent. Try again in a moment."
+            );
         }
     }
 
-    private static RegisterResponse Sent(User user) =>
-        new() { Email = user.Email! };
+    private static RegisterResponse Sent(User user) => new() { Email = user.Email! };
 }

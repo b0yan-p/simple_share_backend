@@ -77,6 +77,7 @@ public class GlobalExceptionHandler(
        MapException(Exception ex)
     {
         if (ex is ExchangeRateUnavailableException unavailable) return (503, "Exchange rates unavailable", unavailable.Code, null);
+        if (ex is AppleProviderUnavailableException apple) return (503, "Apple unavailable", apple.Code, null);
         if (ex is ExchangeRateInvalidResponseException invalid) return (502, "Invalid exchange-rate response", invalid.Code, null);
 
         // 1) Your domain exceptions

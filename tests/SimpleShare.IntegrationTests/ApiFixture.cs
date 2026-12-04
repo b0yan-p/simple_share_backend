@@ -73,6 +73,8 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<IEmailService>(sp => sp.GetRequiredService<RecordingEmailService>());
             services.AddScoped<GoogleAuthService>();
             services.AddScoped<IGoogleAuthService, FakeGoogleAuthService>();
+            services.RemoveAll<IAppleAuthService>();
+            services.AddScoped<IAppleAuthService, FakeAppleAuthService>();
         });
 
         // The host is built lazily on the first CreateClient(), which is after

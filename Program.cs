@@ -156,6 +156,14 @@ builder.Services.AddScoped<IBetaSignupService, BetaSignupService>();
 builder.Services.Configure<GoogleAuthOptions>(builder.Configuration.GetSection(GoogleAuthOptions.SectionName));
 builder.Services.AddScoped<IGoogleAuthService, GoogleAuthService>();
 builder.Services.AddScoped<IExternalAccountService, ExternalAccountService>();
+builder.Services.Configure<AppleAuthOptions>(builder.Configuration.GetSection(AppleAuthOptions.SectionName));
+builder.Services.AddSingleton<AppleNonceService>();
+builder.Services.AddScoped<AppleTokenStore>();
+builder.Services.AddHttpClient<IAppleAuthService, AppleAuthService>(client =>
+{
+    client.BaseAddress = new Uri("https://appleid.apple.com/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
 
 // The key never lives in appsettings: User Secrets locally, Resend__ApiKey in production.
 builder.Services.Configure<ResendOptions>(builder.Configuration.GetSection(ResendOptions.SectionName));

@@ -29,7 +29,11 @@ public class ExternalAccountService(UserManager<User> userManager) : IExternalAc
         if (user is null)
             user = await CreateAsync(identity);
         else
+        {
+            if (identity.Provider == "Apple" && !user.EmailConfirmed)
+                throw new ConflictAppException("apple_link_requires_verified_email", "Confirm the existing account email before linking Apple");
             await ConfirmEmailAsync(user);
+        }
 
         var login = new UserLoginInfo(identity.Provider, identity.ProviderKey, identity.Provider);
         (await userManager.AddLoginAsync(user, login)).EnsureSucceeded("AddLogin");

@@ -187,7 +187,7 @@ if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
         .Services.AddDataProtection()
         // Pinned rather than derived from the content root, which changes between
         // the image and a local run and would silently invalidate every key.
-        .SetApplicationName("SimpleShare")
+        .SetApplicationName("ShareOrb")
         .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
 }
 

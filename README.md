@@ -1,11 +1,11 @@
-# SimpleShare Backend
+# ShareOrb Backend
 
-A .NET 9.0 Web API backend for the SimpleShare application.
+A .NET 10 Web API backend for ShareOrb.
 
 ## Prerequisites
 
-- [.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
-- SQL Server (localhost:1433)
+- .NET 10 SDK
+- PostgreSQL 16
 
 ## Getting Started
 
@@ -18,39 +18,27 @@ cd simpleShare_backend
 
 ### 2. Configure the database
 
-Update the connection string in `appsettings.json`:
+Set the `ConnectionStrings:Default` connection string for your local PostgreSQL instance. The development default in `appsettings.json` uses `localhost:5432` and database `simple_share`.
 
-```json
-"ConnectionStrings": {
-  "DefaultConnection": "Server=localhost,1433;Database=simple_share;User Id=sa;Password=<your-password>;Encrypt=False;Trusted_Connection=False;MultipleActiveResultSets=true;"
-}
+```bash
+dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=simple_share;Username=postgres;Password=<your-password>"
 ```
 
 ### 3. Configure JWT settings
 
-Update the JWT configuration in `appsettings.json`:
-
-```json
-"JWT": {
-  "Issuer": "http://localhost:5169",
-  "Audience": "http://localhost:5169",
-  "SigningKey": "<your-signing-key>"
-}
-```
-
-### 4. Apply database migrations
+The development JWT settings are in `appsettings.json`. Set a separate signing key for any shared environment:
 
 ```bash
-dotnet ef database update
+dotnet user-secrets set "JWT:SigningKey" "<your-signing-key>"
 ```
 
-### 5. Run the application
+### 4. Run the application
 
 ```bash
-dotnet run
+dotnet run --launch-profile http
 ```
 
-The API will be available at `https://localhost:5169` (or the configured port).
+The API is available at `http://localhost:5169`. Pending EF Core migrations are applied on startup.
 
 ## API Documentation
 
@@ -104,10 +92,10 @@ Publishing itself needs no token - the workflow uses the built-in
 
 ## Tech Stack
 
-- .NET 9.0
+- .NET 10
 - ASP.NET Core Web API
-- Entity Framework Core 9.0
-- SQL Server
+- Entity Framework Core 10
+- PostgreSQL
 - ASP.NET Core Identity
 - JWT Authentication
 - Swagger/OpenAPI

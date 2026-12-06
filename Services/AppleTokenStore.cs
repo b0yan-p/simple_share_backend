@@ -10,7 +10,7 @@ public sealed class AppleTokenStore(ApplicationDbContext db, IDataProtectionProv
 {
     private const string Provider = "Apple";
     private readonly IDataProtector _protector = protection.CreateProtector(
-        "SimpleShare.Apple.RefreshToken.v1"
+        "ShareOrb.Apple.RefreshToken.v1"
     );
 
     public async Task SaveAsync(User user, string token)

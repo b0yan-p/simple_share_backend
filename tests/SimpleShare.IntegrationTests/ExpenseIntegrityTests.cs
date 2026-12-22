@@ -25,9 +25,13 @@ public class ExpenseIntegrityTests(ApiFixture fixture)
         var path = $"/api/Expense/{group.Id}";
         var rates = fixture.Services.GetRequiredService<RecordingExchangeRateProvider>();
         var before = rates.Requests.Count;
-        object Body(string description) => new {
-            ClientExpenseId = id, Description = description, ExpenseDate = "2026-09-13",
-            OriginalCurrency = "USD", OriginalAmount = 10m,
+        object Body(string description) => new
+        {
+            ClientExpenseId = id,
+            Description = description,
+            ExpenseDate = "2026-09-13",
+            OriginalCurrency = "USD",
+            OriginalAmount = 10m,
             Payments = new[] { new { MemberId = me, OriginalAmount = 10m } },
             Splits = new[] { new { MemberId = other, OriginalAmount = 10m } }
         };
@@ -65,14 +69,22 @@ public class ExpenseIntegrityTests(ApiFixture fixture)
         var group = await client.CreateGroupAsync("Settlement edit", ct);
         var me = await client.MyMemberIdAsync(group.Id, ct);
         var other = await client.AddVirtualMemberAsync(group.Id, "Other", ct);
+        var third = await client.AddVirtualMemberAsync(group.Id, "Third", ct);
         var path = $"/api/Expense/{group.Id}";
         (await client.PostAsJsonAsync($"{path}/settleUp", new { ToMemberId = other, Amount = 5m, Date = "2026-09-12" }, ct)).EnsureSuccessStatusCode();
         var id = (await client.GetExpensesAsync(group.Id, ct)).Data.Single().Id;
-        object Edit(Guid recipient, decimal amount) => new { Id = id, Financial = new {
-            ExpenseDate = "2026-09-13", OriginalCurrency = "BAM", OriginalAmount = amount,
-            Payments = new[] { new { MemberId = me, OriginalAmount = amount } },
-            Splits = new[] { new { MemberId = recipient, OriginalAmount = amount } }
-        }};
+        object Edit(Guid recipient, decimal amount) => new
+        {
+            Id = id,
+            Financial = new
+            {
+                ExpenseDate = "2026-09-13",
+                OriginalCurrency = "BAM",
+                OriginalAmount = amount,
+                Payments = new[] { new { MemberId = me, OriginalAmount = amount } },
+                Splits = new[] { new { MemberId = recipient, OriginalAmount = amount } }
+            }
+        };
         var updated = await (await client.PutAsJsonAsync(path, Edit(other, 7m), ct)).ReadOkAsync<ExpenseResponse>(ct);
         updated.Amount.ShouldBe(7m);
         updated.ExpenseDate.ShouldBe(new DateOnly(2026, 9, 13));
@@ -83,7 +95,20 @@ public class ExpenseIntegrityTests(ApiFixture fixture)
         var detail = await client.GetStringAsync($"{path}/{id}", ct);
         var payment = await db.ExpensePayments.AsNoTracking().SingleAsync(x => x.ExpenseId == id, ct);
         var split = await db.ExpenseSplits.AsNoTracking().SingleAsync(x => x.ExpenseId == id, ct);
-        await (await client.PutAsJsonAsync(path, Edit(me, 9m), ct)).ShouldBeProblemAsync(HttpStatusCode.BadRequest, "invalid_request", ct);
+        await (await client.PutAsJsonAsync(path, Edit(me, 9m), ct)).ShouldBeProblemAsync(HttpStatusCode.BadRequest, "settlement_participants_locked", ct);
+        await (await client.PutAsJsonAsync(path, Edit(third, 9m), ct)).ShouldBeProblemAsync(HttpStatusCode.BadRequest, "settlement_participants_locked", ct);
+        await (await client.PutAsJsonAsync(path, new
+        {
+            Id = id,
+            Financial = new
+            {
+                ExpenseDate = "2026-09-13",
+                OriginalCurrency = "BAM",
+                OriginalAmount = 9m,
+                Payments = new[] { new { MemberId = me, OriginalAmount = 4m }, new { MemberId = third, OriginalAmount = 5m } },
+                Splits = new[] { new { MemberId = other, OriginalAmount = 9m } }
+            }
+        }, ct)).ShouldBeProblemAsync(HttpStatusCode.BadRequest, "settlement_participants_locked", ct);
         (await client.GetStringAsync($"{path}/{id}", ct)).ShouldBe(detail);
         var after = await client.GetBalancesAsync(group.Id, ct);
         after.NetOf(me).ShouldBe(balance.NetOf(me));
